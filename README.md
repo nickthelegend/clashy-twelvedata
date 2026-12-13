@@ -1,9 +1,25 @@
-# Clashy Live
+# Clashy on Twelve Data
 
-**A smooth real-time market chart for people, and the exact same candles for AI agents.**
+**Clashy is a PvP trading game: 60-second clashes against a rival, 118 trading games, squads. This edition runs every
+game on Twelve Data's live prices, next to a pro chart for people and the same candles for AI agents.**
 Built in one day for the Twelve Data Full-stack Hackathon (Dubai, Dec 13, 2026).
 
-**Live:** https://clashy-live.201-18-198-162.sslip.io
+**Live:** https://clashy-live.201-18-198-162.sslip.io (the game) ·
+[/chart/](https://clashy-live.201-18-198-162.sslip.io/chart/) (pro chart + Ask Bo) · `/api/v1/*` and `/mcp` (agents)
+
+| Path | What |
+|---|---|
+| `/` | The Clashy game (Expo web build of [KristenAB/clashy branch `twelvedata`](https://github.com/KristenAB/clashy/tree/twelvedata)): the practice clash vs Clashy Bot, the Games screen with a live Twelve Data tape, and every game whose markets Twelve Data prices. Ticks drive the rounds; the replay games use only Twelve Data's closed (`final`) candles. A closed market never counts as live. |
+| `/chart/` | The pro chart: smooth pan and zoom, freshness pill, gap backfill, candle-truth log, Ask Bo (Claude Haiku 5.5 with the same MCP tools) |
+| `/api/v1/*`, `/mcp` | Read-only API and MCP server over the one candle store the game and chart read |
+
+### How the game uses Twelve Data
+- `GET /api/v1/prices` (one call a second, no credit cost: it reads the server's live store) feeds every game screen: price, tick time, day change and `market_open`.
+- The practice clash rolls only coins Twelve Data is pricing right now, and refuses to start on a stale price.
+- Replay games (Rewind, Who's That Chart) read `GET /api/v1/candles` and keep only `final: true` bars.
+- Games that need data Twelve Data doesn't have (meme market caps, holder counts) are left out of this edition, never faked.
+
+## The chart and agent API
 
 | For people | For agents |
 |---|---|
