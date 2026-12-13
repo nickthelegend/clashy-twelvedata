@@ -221,6 +221,26 @@ export function createHttp({ engine, td, config, staticDir, gameDir = null, log 
     }
   }
 
+  async function forward(req, res, url, prefix, base) {
+    if (!base) return send(res, 503, { error: `Setup required: ${prefix === '/relay' ? 'GAME_RELAY_URL' : 'GAME_SOCIAL_URL'} is not set` });
+    const target = base.replace(/\/$/, '') + url.pathname.slice(prefix.length) + url.search;
+    const headers = {};
+    for (const h of ['content-type', 'authorization', 'accept']) if (req.headers[h]) headers[h] = req.headers[h];
+    let body;
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      const chunks = []; let n = 0;
+      for await (const c of req) { n += c.length; if (n > 1_000_000) return send(res, 413, { error: 'body too large' }); chunks.push(c); }
+      body = Buffer.concat(chunks);
+    }
+    let r;
+    try { r = await fetch(target, { method: req.method, headers, body, signal: AbortSignal.timeout(30_000) }); }
+    catch (e) { return send(res, 502, { error: `${prefix.slice(1)} server unreachable: ${e.message}` }); }
+    res.writeHead(r.status, { 'content-type': r.headers.get('content-type') || 'application/octet-stream', 'cache-control': 'no-store' });
+    if (!r.body) return res.end();
+    for await (const c of r.body) res.write(c);
+    res.end();
+  }
+
   return createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     try {
@@ -233,6 +253,11 @@ export function createHttp({ engine, td, config, staticDir, gameDir = null, log 
         });
         return res.end();
       }
+      // The game's own Clashy services (sponsor relay, social server), forwarded from this origin so the browser
+      // needs no CORS grant from them. Upstreams come from GAME_RELAY_URL / GAME_SOCIAL_URL; unset means Setup required.
+      const up = url.pathname.startsWith('/relay/') ? ['/relay', process.env.GAME_RELAY_URL]
+        : url.pathname.startsWith('/social/') ? ['/social', process.env.GAME_SOCIAL_URL] : null;
+      if (up) return await forward(req, res, url, up[0], up[1]);
       if (url.pathname === '/openapi.json') return send(res, 200, openapi(config));
       if (url.pathname === '/llms.txt') return send(res, 200, llmsTxt(config));
       if (url.pathname === '/mcp') {
