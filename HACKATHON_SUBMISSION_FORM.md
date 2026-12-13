@@ -8,6 +8,7 @@
 | Team | Xorr (solo: Nivesh Gajengi) |
 | One line | Clashy, a PvP trading game, running every clash and game on Twelve Data's live prices, with a smooth pro chart for people and the same candles for AI agents (read-only API + MCP). |
 | Live app | https://clashy-live.201-18-198-162.sslip.io |
+| Demo film (4:59) | https://github.com/nickthelegend/clashy-twelvedata/releases/download/demo-2026-12-13/clashy-twelvedata-demo.mp4 |
 | Repo | https://github.com/nickthelegend/clashy-twelvedata (game in app/, server, chart, API, MCP) |
 | API | `GET /api/v1/candles`, `/quote`, `/instruments`, `/integrity`, `/health`, `/stream` (SSE); OpenAPI at `/openapi.json`; `llms.txt` |
 | MCP | `https://clashy-live.201-18-198-162.sslip.io/mcp` (streamable HTTP; tools: list_instruments, get_candles, get_quote, get_feed_status) |

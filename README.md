@@ -1,5 +1,7 @@
 # Clashy on Twelve Data
 
+**Demo film (4:59, recorded live on the deployed site):** https://github.com/nickthelegend/clashy-twelvedata/releases/download/demo-2026-12-13/clashy-twelvedata-demo.mp4
+
 **Clashy is a PvP trading game: 60-second clashes against a rival, 118 trading games, squads. This edition runs every
 game on Twelve Data's live prices, next to a pro chart for people and the same candles for AI agents.**
 Built in one day for the Twelve Data Full-stack Hackathon (Dubai, Dec 13, 2026).
