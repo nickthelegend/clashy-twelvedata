@@ -394,11 +394,9 @@ function renderFresh() {
 function renderStatus() {
   const s = state.lastStatus;
   if (!s) return;
-  const up = { live: 'Connected', reconnecting: 'Reconnecting…', connecting: 'Connecting…', setup_required: 'Setup required', idle: 'Idle' }[s.state] || s.state;
+  const up = { live: 'Connected', polling: 'REST polling (no WebSocket on key)', reconnecting: 'Reconnecting…', connecting: 'Connecting…', setup_required: 'Setup required', idle: 'Idle' }[s.state] || s.state;
   const retry = s.state === 'reconnecting' && s.next_retry_at ? Math.max(0, Math.round((Date.parse(s.next_retry_at) - Date.now() - state.clockSkew) / 1000)) : null;
-  $('fState').textContent = s.symbol?.mode === 'poll' && s.state === 'reconnecting'
-    ? `WebSocket refused · retry ${retry ?? ''} s`
-    : up + (retry != null ? ` (retry in ${retry} s)` : '');
+  $('fState').textContent = s.state === 'polling' ? up : up + (retry != null ? ` (retry in ${retry} s)` : '');
   const m = s.symbol?.mode;
   $('fMode').textContent = m === 'ws' ? 'WebSocket ticks'
     : m === 'poll' ? `REST /price every ${Math.round((s.symbol.poll_every_ms || 0) / 1000)} s`

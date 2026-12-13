@@ -80,7 +80,7 @@ export function createHttp({ engine, td, config, staticDir, log = console }) {
   function health() {
     const feed = engine.feed.status();
     return {
-      ok: td.configured() && feed.state === 'live',
+      ok: td.configured() && (feed.state === 'live' || feed.state === 'polling'),
       service: 'clashy-live',
       setup_required: td.configured() ? null : 'TWELVE_DATA_API_KEY is not set on the server',
       agent: agentConfigured() ? 'ready' : 'Setup required: ANTHROPIC_API_KEY',

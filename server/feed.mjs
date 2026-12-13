@@ -47,7 +47,7 @@ export class Feed {
 
   #connect() {
     if (this.stopped) return;
-    this.state = this.attempt === 0 && !this.reconnects ? 'connecting' : 'reconnecting';
+    if (this.state !== 'polling') this.state = this.attempt === 0 && !this.reconnects ? 'connecting' : 'reconnecting';
     let ws;
     try {
       ws = new WebSocket(`${WS_URL}?apikey=${encodeURIComponent(this.apiKey)}`);
@@ -103,7 +103,18 @@ export class Feed {
       if (!opened) {
         this.wsRefusals++;
         // The plan may not include WebSocket access: keep the chart alive with REST polling.
-        if (this.wsRefusals >= 2) for (const s of this.symbols) if (this.mode.get(s) !== 'poll') this.#startPoll(s);
+        if (this.wsRefusals >= 2) {
+          for (const s of this.symbols) if (this.mode.get(s) !== 'poll') this.#startPoll(s);
+          // Not an outage: this key has no WebSocket access. Poll REST and re-check the socket once a minute.
+          this.state = 'polling';
+          this.lastError = { at: Date.now(), message: 'WebSocket not available on this API key; using REST /price polling' };
+          clearTimeout(this.timers.re);
+          this.nextRetryAt = Date.now() + 60_000;
+          this.timers.re = setTimeout(() => this.#connect(), 60_000);
+          return;
+        }
+      } else {
+        this.wsRefusals = 0;
       }
       this.#scheduleReconnect(ev.reason || `closed (${ev.code})`);
     };
@@ -180,10 +191,10 @@ export class Feed {
     }
     return {
       state: this.state,
-      upstream: 'Twelve Data WebSocket',
+      upstream: this.state === 'polling' ? 'Twelve Data REST /price (no WebSocket on this key)' : 'Twelve Data WebSocket',
       connected_since: this.state === 'live' && this.connectedAt ? new Date(this.connectedAt).toISOString() : null,
       reconnects: this.reconnects,
-      next_retry_at: this.state === 'reconnecting' && this.nextRetryAt ? new Date(this.nextRetryAt).toISOString() : null,
+      next_retry_at: (this.state === 'reconnecting' || this.state === 'polling') && this.nextRetryAt ? new Date(this.nextRetryAt).toISOString() : null,
       ticks: this.tickCount,
       last_message_age_ms: this.lastMsgAt ? Date.now() - this.lastMsgAt : null,
       last_error: this.lastError ? { at: new Date(this.lastError.at).toISOString(), message: this.lastError.message } : null,
