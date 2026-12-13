@@ -5,7 +5,9 @@
   "type": "module",
   "description": "Clashy Live: a smooth real-time market chart for humans and a read-only API + MCP for agents, on Twelve Data.",
   "license": "MIT",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev:server": "node --watch server/index.mjs",
     "dev:web": "vite web",
@@ -18,5 +20,10 @@
   "devDependencies": {
     "lightweight-charts": "^5.0.0",
     "vite": "^7.0.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
   }
 }
