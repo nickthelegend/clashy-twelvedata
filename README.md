@@ -16,7 +16,7 @@ Built in one day for the Twelve Data Full-stack Hackathon (Dubai, Dec 13, 2026).
 ### How the game uses Twelve Data
 - `GET /api/v1/prices` (one call a second, no credit cost: it reads the server's live store) feeds every game screen: price, tick time, day change and `market_open`.
 - The practice clash rolls only coins Twelve Data is pricing right now, and refuses to start on a stale price.
-- Replay games (Rewind, Who's That Chart) read `GET /api/v1/candles` and keep only `final: true` bars.
+- Replay games (the rewind games and Who's That Alt) read `GET /api/v1/candles` and keep only `final: true` bars.
 - Games that need data Twelve Data doesn't have (meme market caps, holder counts) are left out of this edition, never faked.
 
 ## The chart and agent API
