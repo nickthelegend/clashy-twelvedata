@@ -1,8 +1,8 @@
-// Price history recorded by Clashy's own crank: one sample a minute of the prices it pushed on chain, kept 7 days in
+// (Twelve Data edition: see readPriceHistory.) Originally: price history recorded by Clashy's own crank: one sample a minute of the prices it pushed on chain, kept 7 days in
 // chain/.localnet/price-history.jsonl and served read-only by the sponsor relay at GET /history. Nothing is
 // backfilled or interpolated: before the crank's first sample there is no history, and the app says so.
 import { useEffect, useState } from 'react';
-import { NET } from './client';
+import { TD_SYMBOL, tdCandles, tdPrices } from '@/data/twelvedata';
 
 export type PriceRange = '1h' | '24h' | '7d';
 /** t: unix seconds; p: USD price per symbol (SOL, BTC, ETH, NVDA, TSLA, AAPL, SPY, GOOGL). */
@@ -16,16 +16,34 @@ export type PriceHistory = {
   every: number;
 };
 
+// Twelve Data edition: history is Twelve Data's own candles (closes), for every market the Clashy Live server lists.
+// Markets it doesn't list simply have no history. Cached 5 minutes per range so polling costs no extra credits.
+const TD_RANGE: Record<PriceRange, { interval: string; limit: number; every: number }> = {
+  '1h': { interval: '1min', limit: 60, every: 60 },
+  '24h': { interval: '15min', limit: 96, every: 900 },
+  '7d': { interval: '4h', limit: 42, every: 14_400 },
+};
+const histCache = new Map<PriceRange, { at: number; data: PriceHistory }>();
+
 export async function readPriceHistory(range: PriceRange): Promise<PriceHistory> {
-  const r = await fetch(`${NET.sponsor}/history?range=${range}`).catch((e: Error) => {
-    throw new Error(`Price history: the relay at ${NET.sponsor} is unreachable (${e.message})`);
-  });
-  const j = (await r.json().catch(() => null)) as (Partial<PriceHistory> & { error?: string }) | null;
-  if (r.status === 404) throw new Error('Price history: this relay has no /history yet. Restart chain/scripts/sponsor.ts.');
-  if (!r.ok) throw new Error(j?.error ?? `Price history: the relay answered HTTP ${r.status}`);
-  if (!j || !Array.isArray(j.points)) throw new Error('Price history: the relay sent an unreadable answer');
-  const points = j.points.filter((x): x is PricePoint => typeof x?.t === 'number' && !!x.p && typeof x.p === 'object');
-  return { range, points, first: typeof j.first === 'number' ? j.first : null, every: typeof j.every === 'number' ? j.every : 60 };
+  const hit = histCache.get(range);
+  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.data;
+  const { interval, limit, every } = TD_RANGE[range];
+  const live = await tdPrices().catch((e: Error) => { throw new Error(`Price history: Twelve Data server unreachable (${e.message})`); });
+  const syms = HISTORY_SYMS.filter((s) => TD_SYMBOL[s] && live[s]);
+  const byT = new Map<number, Record<string, number>>();
+  const got = await Promise.allSettled(syms.map(async (s) => {
+    for (const c of await tdCandles(s, { interval, limit })) {
+      const row = byT.get(c.t) ?? {}; row[s] = c.close; byT.set(c.t, row);
+    }
+  }));
+  if (syms.length && got.every((g) => g.status === 'rejected')) {
+    throw new Error(`Price history: Twelve Data candles failed (${(got[0] as PromiseRejectedResult).reason?.message ?? 'unknown'})`);
+  }
+  const points = [...byT.entries()].sort((a, b) => a[0] - b[0]).map(([t, p]) => ({ t, p }));
+  const data: PriceHistory = { range, points, first: points[0]?.t ?? null, every };
+  histCache.set(range, { at: Date.now(), data });
+  return data;
 }
 
 /** The symbols the crank records (its on-chain price feeds). */
