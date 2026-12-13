@@ -3,9 +3,13 @@
 // falls back to REST /price polling (clearly labelled) for symbols the WebSocket refuses.
 
 const WS_URL = 'wss://ws.twelvedata.com/v1/quotes/price';
+/** A closed market's price can't move: poll it once every 5 minutes, so open markets get the credit budget. */
+const CLOSED_POLL_MS = 5 * 60_000;
 
 export class Feed {
-  constructor({ apiKey, td, symbols, onTick, onResync, log = console }) {
+  constructor({ apiKey, td, symbols, onTick, onResync, isOpen = () => true, log = console }) {
+    this.isOpen = isOpen;
+    this.lastPoll = new Map(); // symbol -> ms of its last REST /price call
     this.apiKey = apiKey;
     this.td = td;
     this.symbols = new Set(symbols);
@@ -144,10 +148,17 @@ export class Feed {
   }
 
   polledSymbols() { return [...this.mode.entries()].filter(([, m]) => m === 'poll').map(([s]) => s); }
+  /** Polled symbols due now: open markets every round, closed ones once every CLOSED_POLL_MS (their price can't move). */
+  #due() {
+    const now = Date.now();
+    const open = (s) => { try { return this.isOpen(s) !== false; } catch { return true; } };
+    return this.polledSymbols().filter((s) => open(s) || now - (this.lastPoll.get(s) ?? 0) >= CLOSED_POLL_MS);
+  }
+
 
   pollEveryMs() {
     // Spend at most half the per-minute credit budget on polling, shared by polled symbols.
-    const polled = Math.max(1, this.polledSymbols().length);
+    const polled = Math.max(1, this.#due().length);
     const perMin = Math.max(1, Math.floor(this.td.creditsPerMin / 2));
     return Math.max(2_000, Math.ceil((60_000 * polled) / perMin));
   }
@@ -158,9 +169,11 @@ export class Feed {
     // One round-robin loop for every polled symbol, so the credit budget is shared fairly.
     let i = 0;
     const loop = async () => {
-      const list = this.polledSymbols();
-      if (!list.length || this.stopped) { this.timers.poll = null; return; }
+      if (!this.polledSymbols().length || this.stopped) { this.timers.poll = null; return; }
+      const list = this.#due();
+      if (!list.length) { this.timers.poll = setTimeout(loop, 5_000); return; }
       const sym = list[i++ % list.length];
+      this.lastPoll.set(sym, Date.now());
       try {
         const r = await this.td.price(sym, 0);
         this.#tick(sym, Number(r.price), NaN, 'poll');

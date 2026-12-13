@@ -32,6 +32,8 @@ export class Engine {
       symbols: instruments.map((i) => i.symbol),
       onTick: (sym, price, ts, recv, via) => this.#onTick(sym, price, ts, recv, via),
       onResync: (info) => this.#onResync(info),
+      // Twelve Data's own open/closed flag when a quote is cached, else regular hours: closed markets poll rarely
+      isOpen: (sym) => this.quotes.get(sym)?.body?.is_market_open ?? scheduleOpen(this.instrument(sym)?.type),
     });
     this.reconcileTimer = null;
     this.quotes = new Map(); // symbol -> { at, body }
