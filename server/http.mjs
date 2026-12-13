@@ -91,6 +91,7 @@ export function createHttp({ engine, td, config, staticDir, gameDir = null, log 
       rest: {
         calls: td.stats.calls, errors: td.stats.errors,
         budget_per_min: td.creditsPerMin, budget_left_this_min: td.budgetLeft(),
+        budget_per_day: Number.isFinite(td.creditsPerDay) ? td.creditsPerDay : null, used_today: td.day.used,
         credits_used: td.stats.creditsUsed, credits_left: td.stats.creditsLeft,
         last_error: td.stats.lastError ? { ...td.stats.lastError, at: new Date(td.stats.lastError.at).toISOString() } : null,
       },

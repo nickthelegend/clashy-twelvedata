@@ -3,6 +3,9 @@
 
 const BASE = 'https://api.twelvedata.com';
 
+/** Credits held back for reconciles once the day is nearly spent. */
+const DAY_RESERVE = 40;
+
 export class TwelveDataError extends Error {
   constructor(message, { code = 0, path = '' } = {}) {
     super(message);
@@ -12,9 +15,12 @@ export class TwelveDataError extends Error {
 }
 
 export class TwelveData {
-  constructor({ apiKey, creditsPerMin = 8, log = console }) {
+  constructor({ apiKey, creditsPerMin = 8, creditsPerDay = Infinity, log = console }) {
     this.apiKey = apiKey;
     this.creditsPerMin = creditsPerMin;
+    // Daily plan cap (Basic: 800 a UTC day). Near the end only reconciles run; at the cap every call fails loudly.
+    this.creditsPerDay = creditsPerDay;
+    this.day = { date: new Date().toISOString().slice(0, 10), used: 0 };
     this.log = log;
     this.window = []; // ms timestamps of calls in the last 60 s
     this.queue = [];  // { prio, run }
@@ -27,11 +33,33 @@ export class TwelveData {
   // Higher prio runs first. 3 = reconcile, 2 = gap backfill, 1 = history, 0 = quotes.
   call(path, params, prio = 1) {
     if (!this.apiKey) return Promise.reject(new TwelveDataError('Setup required: TWELVE_DATA_API_KEY is not set', { code: 0, path }));
+    const d = this.dayLeft();
+    if (d <= 0 || (prio < 3 && d <= DAY_RESERVE)) {
+      return Promise.reject(new TwelveDataError(`Twelve Data daily credit budget is spent (${this.day.used}/${this.creditsPerDay} today, resets 00:00 UTC)`, { code: 429, path }));
+    }
     return new Promise((resolve, reject) => {
       this.queue.push({ prio, run: () => this.#fetch(path, params).then(resolve, reject) });
       this.queue.sort((a, b) => b.prio - a.prio);
       this.#pump();
     });
+  }
+
+  /** Credits left today (UTC), counting this server's calls since the day started. */
+  dayLeft() {
+    const today = new Date().toISOString().slice(0, 10);
+    if (today !== this.day.date) this.day = { date: today, used: 0 };
+    return this.creditsPerDay - this.day.used;
+  }
+
+  /** Seeds today's count from Twelve Data's own /api_usage (free to call), so a restart doesn't forget earlier use. */
+  async seedDailyUsage() {
+    if (!this.apiKey || !Number.isFinite(this.creditsPerDay)) return;
+    try {
+      const r = await fetch(BASE + '/api_usage', { headers: { Authorization: `apikey ${this.apiKey}` }, signal: AbortSignal.timeout(10_000) });
+      const j = await r.json();
+      if (Number.isFinite(j.daily_usage)) this.day.used = Math.max(this.day.used, j.daily_usage);
+      if (Number.isFinite(j.plan_daily_limit) && j.plan_daily_limit > 0) this.creditsPerDay = Math.min(this.creditsPerDay, j.plan_daily_limit);
+    } catch (e) { this.log.warn?.(`[td] api_usage: ${e.message}`); }
   }
 
   budgetLeft() {
@@ -52,6 +80,7 @@ export class TwelveData {
         }
         const job = this.queue.shift();
         this.window.push(Date.now());
+        this.dayLeft(); this.day.used++;
         job.run(); // don't await: allow parallel calls within budget
       }
     } finally {

@@ -6,7 +6,7 @@
 import { Store, INTERVALS, publicBar } from './store.mjs';
 import { fmtUtc } from './td.mjs';
 
-const RECONCILE_DELAY_MS = 2_500;   // provider needs a moment to close the bar
+const RECONCILE_DELAY_MS = Number(process.env.TD_RECONCILE_DELAY_MS || 2_500); // provider needs a moment to close the bar
 const RECONCILE_RETRY_MS = 12_000;  // and once more, in case the first answer was still forming
 const MAX_OUTPUT = 5000;
 

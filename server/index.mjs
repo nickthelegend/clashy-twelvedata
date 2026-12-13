@@ -66,7 +66,8 @@ const config = {
 const apiKey = process.env.TWELVE_DATA_API_KEY || '';
 if (!apiKey) log.warn('[setup] TWELVE_DATA_API_KEY is not set: the app will show "Setup required" and serve no data.');
 
-const td = new TwelveData({ apiKey, creditsPerMin: Number(process.env.TD_CREDITS_PER_MIN || 8), log });
+const td = new TwelveData({ apiKey, creditsPerMin: Number(process.env.TD_CREDITS_PER_MIN || 8), creditsPerDay: Number(process.env.TD_CREDITS_PER_DAY || Infinity), log });
+await td.seedDailyUsage();
 const engine = new Engine({
   td, instruments, log,
   feedFactory: (opts) => new Feed({ apiKey, td, log, ...opts }),
