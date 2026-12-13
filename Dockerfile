@@ -9,7 +9,8 @@ RUN pnpm build
 FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production PORT=8787
-COPY package.json ./
+COPY package.json pnpm-lock.yaml ./
+RUN corepack enable && pnpm install --prod --frozen-lockfile && rm -rf /root/.cache /root/.local/share/pnpm
 COPY server ./server
 COPY --from=build /app/web/dist ./web/dist
 USER node

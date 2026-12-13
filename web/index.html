@@ -40,6 +40,21 @@
 
     <main class="main">
       <section class="chart-card" aria-label="Price chart">
+        <div class="chart-bar" role="toolbar" aria-label="Chart tools">
+          <div class="seg" id="typeSeg">
+            <button data-type="candles" aria-pressed="true" title="Candles">Candles</button>
+            <button data-type="line" aria-pressed="false" title="Line">Line</button>
+            <button data-type="area" aria-pressed="false" title="Area">Area</button>
+          </div>
+          <button class="tg" id="ema20" aria-pressed="false"><i style="background:#ffc94a"></i>EMA 20</button>
+          <button class="tg" id="ema50" aria-pressed="false"><i style="background:#f0468c"></i>EMA 50</button>
+          <button class="tg" id="volTg" aria-pressed="true">Volume</button>
+          <button class="tg" id="logTg" aria-pressed="false" title="Logarithmic price scale">Log</button>
+          <span class="bar-spacer"></span>
+          <button class="tg" id="shotBtn" title="Save a PNG of the chart">Snapshot</button>
+          <button class="tg" id="fullBtn" title="Full screen (F)">Full screen</button>
+        </div>
+        <div class="chart-wrap">
         <div class="legend" id="legend"></div>
         <div class="chart" id="chart"></div>
         <div class="chart-state" id="chartState" hidden></div>
@@ -48,9 +63,28 @@
           <button id="fitBtn" class="tool" title="Reset zoom (R)">Reset</button>
         </div>
         <div class="loading-older" id="loadingOlder" hidden>Loading older candles…</div>
+        </div>
       </section>
 
       <aside class="side">
+        <section class="card bo-card" aria-label="Ask Bo, the AI analyst">
+          <div class="bo-head">
+            <i class="bo bo-idle bo-sm" aria-hidden="true"></i>
+            <div><h2>Ask Bo</h2><p class="sub">AI agent. Reads the same read-only API you see, and shows every call.</p></div>
+          </div>
+          <div class="bo-log" id="boLog" aria-live="polite">
+            <div class="bo-chips" id="boChips">
+              <button type="button">What happened in the last hour?</button>
+              <button type="button">Biggest 1-minute candle today?</button>
+              <button type="button">Is the feed fresh right now?</button>
+            </div>
+          </div>
+          <form class="bo-form" id="boForm">
+            <label class="sr" for="boInput">Ask Bo about this chart</label>
+            <input id="boInput" autocomplete="off" maxlength="500" placeholder="Ask about this chart…" />
+            <button class="primary small" id="boSend" type="submit">Ask</button>
+          </form>
+        </section>
         <section class="card feed-card">
           <h2>Live feed</h2>
           <dl class="kv">

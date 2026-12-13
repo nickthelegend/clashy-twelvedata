@@ -133,6 +133,8 @@ export class Series {
       final: false, source: 'ticks', lastTickMs: receivedMs,
     };
     this.bars.push(bar);
+    // n > 1 means whole buckets passed without a tick or REST bar: ask REST to fill them now.
+    if (n > 1) this.gapPending = true;
     return bar;
   }
 

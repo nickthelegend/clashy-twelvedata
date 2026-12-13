@@ -1,5 +1,5 @@
 import './style.css';
-import { createChart, CandlestickSeries, HistogramSeries, CrosshairMode, createSeriesMarkers } from 'lightweight-charts';
+import { createChart, CandlestickSeries, HistogramSeries, LineSeries, AreaSeries, CrosshairMode, PriceScaleMode, createSeriesMarkers } from 'lightweight-charts';
 
 const INTERVALS = ['1min', '5min', '15min', '30min', '1h', '4h', '1day'];
 const LABEL = { '1min': '1m', '5min': '5m', '15min': '15m', '30min': '30m', '1h': '1H', '4h': '4H', '1day': '1D' };
@@ -59,6 +59,30 @@ const volume = chart.addSeries(HistogramSeries, {
 });
 chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 }, visible: false });
 const markers = createSeriesMarkers(candles, []);
+const line = chart.addSeries(LineSeries, { color: '#8592ff', lineWidth: 2, visible: false, priceLineColor: C.gold });
+const area = chart.addSeries(AreaSeries, { lineColor: '#8592ff', topColor: 'rgba(91,108,255,0.35)', bottomColor: 'rgba(91,108,255,0.02)', lineWidth: 2, visible: false, priceLineColor: C.gold });
+const ema20 = chart.addSeries(LineSeries, { color: '#ffc94a', lineWidth: 1.5, visible: false, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+const ema50 = chart.addSeries(LineSeries, { color: '#f0468c', lineWidth: 1.5, visible: false, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+const view = { type: 'candles', ema20: false, ema50: false, vol: true, log: false };
+
+function emaData(arr, n) {
+  const k = 2 / (n + 1); const out = []; let e = null;
+  for (let i = 0; i < arr.length; i++) {
+    const c = arr[i].close;
+    e = e == null ? c : c * k + e * (1 - k);
+    if (i >= n - 1) out.push({ time: arr[i].t, value: e });
+  }
+  return out;
+}
+function refreshDerived() {
+  const arr = state.order.map((t) => state.bars.get(t));
+  const lc = arr.map((b) => ({ time: b.t, value: b.close }));
+  line.setData(lc); area.setData(lc);
+  ema20.setData(view.ema20 ? emaData(arr, 20) : []);
+  ema50.setData(view.ema50 ? emaData(arr, 50) : []);
+}
+let derivedT = null;
+function derivedSoon() { if (!derivedT) derivedT = setTimeout(() => { derivedT = null; refreshDerived(); }, 250); }
 
 function toCandle(b) {
   const up = b.close >= b.open;
@@ -78,7 +102,8 @@ function setAll(keepView = null) {
   const arr = state.order.map((t) => state.bars.get(t));
   candles.setData(arr.map(toCandle));
   const anyVol = arr.some((b) => b.volume != null);
-  volume.setData(anyVol ? arr.map(toVol) : []);
+  volume.setData(anyVol && view.vol ? arr.map(toVol) : []);
+  refreshDerived();
   if (keepView) chart.timeScale().setVisibleLogicalRange(keepView);
 }
 
@@ -93,10 +118,13 @@ function putBar(b) {
   try {
     if (last == null || b.t >= last) {
       candles.update(toCandle(b));
-      if (b.volume != null) volume.update(toVol(b));
+      if (b.volume != null && view.vol) volume.update(toVol(b));
+      line.update({ time: b.t, value: b.close }); area.update({ time: b.t, value: b.close });
+      if (view.ema20 || view.ema50) derivedSoon();
     } else {
+      derivedSoon();
       candles.update(toCandle(b), true); // historical update: finalize an older bar in place
-      if (b.volume != null) volume.update(toVol(b), true);
+      if (b.volume != null && view.vol) volume.update(toVol(b), true);
     }
   } catch {
     setAll(chart.timeScale().getVisibleLogicalRange());
@@ -144,7 +172,7 @@ async function load() {
   state.bars.clear(); state.order = []; state.hasMoreBefore = true; state.corrections = [];
   markers.setMarkers([]);
   renderCorrections();
-  candles.setData([]); volume.setData([]);
+  candles.setData([]); volume.setData([]); line.setData([]); area.setData([]); ema20.setData([]); ema50.setData([]);
   showState('loading', '<i class="bo bo-think" aria-hidden="true"></i><p>Loading candles from Twelve Data…</p>');
   closeStream();
   try {
@@ -153,7 +181,8 @@ async function load() {
     for (const b of r.candles) { state.bars.set(b.t, b); state.order.push(b.t); }
     state.hasMoreBefore = r.has_more_before;
     state.precision = precisionOf(r.candles);
-    candles.applyOptions({ priceFormat: { type: 'price', precision: state.precision, minMove: 1 / 10 ** state.precision } });
+    const pf = { priceFormat: { type: 'price', precision: state.precision, minMove: 1 / 10 ** state.precision } };
+    candles.applyOptions(pf); line.applyOptions(pf); area.applyOptions(pf); ema20.applyOptions(pf); ema50.applyOptions(pf);
     setAll();
     const n = state.order.length;
     chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - viewBars()), to: n + 4 });
@@ -572,6 +601,117 @@ $('verifyBtn').addEventListener('click', async () => {
     out.className = 'verify warn'; out.textContent = `API error: ${e.message}`;
   }
 });
+
+// ---------- chart toolbar ----------
+function applyView() {
+  candles.applyOptions({ visible: view.type === 'candles' });
+  line.applyOptions({ visible: view.type === 'line' });
+  area.applyOptions({ visible: view.type === 'area' });
+  ema20.applyOptions({ visible: view.ema20 });
+  ema50.applyOptions({ visible: view.ema50 });
+  chart.priceScale('right').applyOptions({ mode: view.log ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal });
+  for (const b of document.querySelectorAll('#typeSeg button')) b.setAttribute('aria-pressed', String(b.dataset.type === view.type));
+  $('ema20').setAttribute('aria-pressed', String(view.ema20));
+  $('ema50').setAttribute('aria-pressed', String(view.ema50));
+  $('volTg').setAttribute('aria-pressed', String(view.vol));
+  $('logTg').setAttribute('aria-pressed', String(view.log));
+  setAll(chart.timeScale().getVisibleLogicalRange());
+}
+$('typeSeg').addEventListener('click', (e) => { const t = e.target.closest('button')?.dataset.type; if (t) { view.type = t; applyView(); } });
+$('ema20').addEventListener('click', () => { view.ema20 = !view.ema20; applyView(); });
+$('ema50').addEventListener('click', () => { view.ema50 = !view.ema50; applyView(); });
+$('volTg').addEventListener('click', () => { view.vol = !view.vol; applyView(); });
+$('logTg').addEventListener('click', () => { view.log = !view.log; applyView(); });
+$('shotBtn').addEventListener('click', () => {
+  const canvas = chart.takeScreenshot();
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = `clashy-live-${state.symbol.replace('/', '')}-${state.interval}-${new Date().toISOString().slice(0, 19).replace(/:/g, '')}Z.png`;
+  a.click();
+});
+$('fullBtn').addEventListener('click', toggleFull);
+function toggleFull() {
+  const el = document.querySelector('.chart-card');
+  if (document.fullscreenElement) document.exitFullscreen(); else el.requestFullscreen?.();
+}
+document.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'f' && !e.target.closest('input, textarea')) toggleFull(); });
+
+// ---------- Ask Bo (AI agent over the same read-only tools) ----------
+const bo = { history: [], busy: false };
+function md(text) {
+  // Tiny safe renderer: escape first, then **bold**, `code`, and "- " bullets.
+  const lines = esc(text).split('\n');
+  let html = '', inList = false;
+  for (const l of lines) {
+    const li = /^\s*[-*] (.*)/.exec(l);
+    if (li) { if (!inList) { html += '<ul>'; inList = true; } html += `<li>${inline(li[1])}</li>`; continue; }
+    if (inList) { html += '</ul>'; inList = false; }
+    if (l.trim()) html += `<p>${inline(l)}</p>`;
+  }
+  if (inList) html += '</ul>';
+  return html;
+  function inline(s) { return s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>'); }
+}
+function boAppend(cls, html) {
+  const el = document.createElement('div');
+  el.className = `bo-msg ${cls}`;
+  el.innerHTML = html;
+  $('boLog').append(el);
+  $('boLog').scrollTop = $('boLog').scrollHeight;
+  return el;
+}
+async function askBo(question) {
+  if (bo.busy || !question.trim()) return;
+  bo.busy = true;
+  $('boSend').disabled = true;
+  $('boChips').hidden = true;
+  boAppend('me', esc(question));
+  const thinking = boAppend('think', '<i class="bo bo-think bo-xs" aria-hidden="true"></i><span>Bo is reading the data…</span>');
+  let answer = '';
+  const calls = new Map();
+  try {
+    const r = await fetch('/api/agent/ask', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ question, symbol: state.symbol, interval: state.interval, history: bo.history }),
+    });
+    if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.error || `HTTP ${r.status}`); }
+    const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+        const ev = /^event: (.*)$/m.exec(chunk)?.[1]; const data = JSON.parse(/^data: (.*)$/m.exec(chunk)?.[1] || '{}');
+        if (ev === 'tool_call') {
+          const args = Object.entries(data.input || {}).map(([k, v]) => `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`).join(' ');
+          calls.set(data.id, boAppend('tool', `<span class="tool-name">${esc(data.name)}</span><span class="tool-args">${esc(args)}</span><span class="tool-res">calling…</span>`));
+          thinking.before(calls.get(data.id));
+        } else if (ev === 'tool_result') {
+          const el = calls.get(data.id);
+          if (el) { el.querySelector('.tool-res').textContent = data.error ? `error: ${data.error}` : `✓ ${data.summary} · ${data.ms} ms`; el.classList.add(data.error ? 'err' : 'ok'); }
+        } else if (ev === 'text') {
+          answer += (answer ? '\n\n' : '') + data.text;
+        } else if (ev === 'error') {
+          throw new Error(data.error);
+        } else if (ev === 'done') {
+          thinking.remove();
+          boAppend('bot', md(answer || '(no answer)') + `<small>${esc(data.model)} · ${calls.size} tool call${calls.size === 1 ? '' : 's'} · same API as the chart</small>`);
+        }
+      }
+    }
+    bo.history.push({ role: 'user', content: question }, { role: 'assistant', content: answer });
+  } catch (e) {
+    thinking.remove();
+    boAppend('err', `<i class="bo bo-oops bo-xs" aria-hidden="true"></i><span>${esc(e.message)}</span>`);
+  } finally {
+    bo.busy = false;
+    $('boSend').disabled = false;
+  }
+}
+$('boForm').addEventListener('submit', (e) => { e.preventDefault(); const q = $('boInput').value; $('boInput').value = ''; askBo(q); });
+$('boChips').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) askBo(b.textContent); });
 
 // ---------- boot ----------
 setInterval(renderFresh, 100); // the freshness clock ticks visibly between server updates

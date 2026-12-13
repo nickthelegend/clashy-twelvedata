@@ -152,6 +152,7 @@ export class Engine {
     for (const s of this.store.forSymbol(symbol)) {
       const bar = s.applyTick(price, tsSec, receivedMs);
       if (bar) this.#emit(s, { type: 'bar', bar: publicBar(bar) });
+      if (s.gapPending && !s.reconciling) { s.gapPending = false; this.reconcile(s, { reason: 'gap', count: 10 }); }
     }
     for (const fn of this.tickSubs || []) { try { fn(symbol, price, receivedMs, via); } catch {} }
   }

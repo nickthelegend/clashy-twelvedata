@@ -6,6 +6,7 @@ import { join, extname, normalize } from 'node:path';
 import { INTERVALS } from './store.mjs';
 import { openapi, llmsTxt } from './docs.mjs';
 import { handleMcp } from './mcp.mjs';
+import { askAgent, agentConfigured } from './agent.mjs';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -16,6 +17,40 @@ const MIME = {
 export function createHttp({ engine, td, config, staticDir, log = console }) {
   const started = Date.now();
   const hits = new Map(); // ip -> { n, reset }
+  const agentHits = new Map(); // ip -> [ms]
+  let agentDay = { day: '', n: 0 };
+  const AGENT_PER_10MIN = Number(process.env.AGENT_PER_10MIN || 12);
+  const AGENT_PER_DAY = Number(process.env.AGENT_PER_DAY || 500);
+
+  function clientIp(req) { return (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim(); }
+
+  async function agent(req, res) {
+    const ip = clientIp(req);
+    const now = Date.now();
+    const list = (agentHits.get(ip) || []).filter((t) => now - t < 600_000);
+    const today = new Date().toISOString().slice(0, 10);
+    if (agentDay.day !== today) agentDay = { day: today, n: 0 };
+    if (list.length >= AGENT_PER_10MIN) return send(res, 429, { error: `Bo answers ${AGENT_PER_10MIN} questions per 10 minutes per visitor. Try again shortly.` });
+    if (agentDay.n >= AGENT_PER_DAY) return send(res, 429, { error: 'Daily question budget used up. Back tomorrow (UTC).' });
+    if (!agentConfigured()) return send(res, 503, { error: 'Setup required: ANTHROPIC_API_KEY is not set on the server' });
+    let body = '';
+    for await (const c of req) { body += c; if (body.length > 20_000) return send(res, 413, { error: 'question too long' }); }
+    let q;
+    try { q = JSON.parse(body); } catch { return send(res, 400, { error: 'JSON body required' }); }
+    const question = String(q.question || '').trim().slice(0, 500);
+    if (!question) return send(res, 400, { error: 'question is required' });
+    const symbol = engine.instrument(q.symbol) ? q.symbol : config.defaultSymbol;
+    const interval = q.interval || '1min';
+    list.push(now); agentHits.set(ip, list); agentDay.n++;
+    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
+    const emit = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    try {
+      await askAgent({ question, symbol, interval, history: Array.isArray(q.history) ? q.history : [], engine, emit });
+    } catch (e) {
+      emit('error', { error: e.message });
+    }
+    res.end();
+  }
 
   function limited(req) {
     const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
@@ -48,6 +83,7 @@ export function createHttp({ engine, td, config, staticDir, log = console }) {
       ok: td.configured() && feed.state === 'live',
       service: 'clashy-live',
       setup_required: td.configured() ? null : 'TWELVE_DATA_API_KEY is not set on the server',
+      agent: agentConfigured() ? 'ready' : 'Setup required: ANTHROPIC_API_KEY',
       uptime_s: Math.round((Date.now() - started) / 1000),
       server_time: new Date().toISOString(),
       feed,
@@ -185,6 +221,7 @@ export function createHttp({ engine, td, config, staticDir, log = console }) {
         if (limited(req)) return send(res, 429, { error: 'rate limited' });
         return handleMcp(req, res, { engine, config });
       }
+      if (url.pathname === '/api/agent/ask' && req.method === 'POST') return await agent(req, res);
       if (url.pathname.startsWith('/api/')) {
         if (req.method !== 'GET' && !url.pathname.startsWith('/api/v1/admin/')) return send(res, 405, { error: 'read-only API: GET only' });
         if (url.pathname !== '/api/v1/stream' && limited(req)) return send(res, 429, { error: `rate limited: ${config.rateLimitPerMin} requests per minute per IP` });
