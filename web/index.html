@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Clashy Live: real-time charts for people and agents</title>
+  <meta name="description" content="A fast real-time market chart for humans, and the exact same candles as a read-only API and MCP server for AI agents. Data by Twelve Data." />
+  <meta name="theme-color" content="#07070b" />
+  <link rel="icon" href="/logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="app">
+    <header class="top">
+      <a class="brand" href="/" aria-label="Clashy Live home">
+        <img src="/logo.png" alt="" width="34" height="34" />
+        <span class="brand-name">Clashy <b>Live</b></span>
+      </a>
+      <div class="sym" id="symWrap">
+        <button class="sym-btn" id="symBtn" aria-haspopup="listbox" aria-expanded="false">
+          <span class="sym-logo" id="symLogo"></span>
+          <span class="sym-text"><span id="symName">BTC/USD</span><small id="symType">crypto</small></span>
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+        <ul class="sym-menu" id="symMenu" role="listbox" hidden></ul>
+      </div>
+      <div class="price-head">
+        <span class="px" id="px">—</span>
+        <span class="chg" id="chg"></span>
+      </div>
+      <div class="intervals" id="intervals" role="tablist" aria-label="Interval"></div>
+      <div class="spacer"></div>
+      <button class="fresh" id="fresh" title="Live data freshness" aria-live="polite">
+        <i class="dot"></i><span id="freshText">Connecting…</span>
+      </button>
+      <button class="api-btn" id="apiBtn">For agents <span aria-hidden="true">→</span></button>
+    </header>
+
+    <main class="main">
+      <section class="chart-card" aria-label="Price chart">
+        <div class="legend" id="legend"></div>
+        <div class="chart" id="chart"></div>
+        <div class="chart-state" id="chartState" hidden></div>
+        <div class="chart-tools">
+          <button id="liveBtn" class="tool live-btn" hidden title="Jump to the latest bar (L)">Go live ⟶</button>
+          <button id="fitBtn" class="tool" title="Reset zoom (R)">Reset</button>
+        </div>
+        <div class="loading-older" id="loadingOlder" hidden>Loading older candles…</div>
+      </section>
+
+      <aside class="side">
+        <section class="card feed-card">
+          <h2>Live feed</h2>
+          <dl class="kv">
+            <div><dt>Upstream</dt><dd id="fState">—</dd></div>
+            <div><dt>Last tick</dt><dd id="fAge">—</dd></div>
+            <div><dt>Mode</dt><dd id="fMode">—</dd></div>
+            <div><dt>Reconnects</dt><dd id="fRe">0</dd></div>
+            <div><dt>Your stream</dt><dd id="fClient">—</dd></div>
+          </dl>
+          <button class="ghost small" id="dropBtn" title="Cut this browser's stream for 8 seconds, then watch it recover and backfill">Simulate a network drop</button>
+        </section>
+
+        <section class="card truth-card">
+          <h2>Candle truth</h2>
+          <p class="sub">The forming bar comes from live ticks. When it closes, Twelve Data's REST candle replaces it.</p>
+          <div class="legend-chips">
+            <span class="chip forming">Forming · ticks</span>
+            <span class="chip final">Final · provider candle</span>
+          </div>
+          <dl class="kv">
+            <div><dt>Last reconcile</dt><dd id="tLast">—</dd></div>
+            <div><dt>Next close</dt><dd id="tNext">—</dd></div>
+            <div><dt>Bars finalized</dt><dd id="tFinal">0</dd></div>
+            <div><dt>Ticks applied</dt><dd id="tTicks">0</dd></div>
+          </dl>
+          <h3>Corrections</h3>
+          <ol class="corrections" id="corr"><li class="empty">No tick-built bar has needed fixing yet.</li></ol>
+        </section>
+      </aside>
+    </main>
+
+    <div class="drawer-back" id="drawerBack" hidden></div>
+    <aside class="drawer" id="drawer" aria-label="Agent API" hidden>
+      <header>
+        <h2>Same candles, for agents</h2>
+        <button class="x" id="drawerX" aria-label="Close">✕</button>
+      </header>
+      <p class="sub">The chart draws only what this read-only API returns. Here is the exact call for what you see right now.</p>
+      <div class="code-block">
+        <div class="code-head"><span>GET · visible range</span><button class="ghost small" id="copyCurl">Copy</button></div>
+        <pre id="curl"></pre>
+      </div>
+      <button class="primary" id="verifyBtn">Verify it matches the chart</button>
+      <div class="verify" id="verifyOut" hidden></div>
+      <div class="code-block">
+        <div class="code-head"><span>MCP · streamable HTTP · read-only</span><button class="ghost small" id="copyMcp">Copy</button></div>
+        <pre id="mcp"></pre>
+      </div>
+      <ul class="links">
+        <li><a href="/openapi.json" target="_blank" rel="noopener">OpenAPI 3.1</a></li>
+        <li><a href="/llms.txt" target="_blank" rel="noopener">llms.txt</a></li>
+        <li><a href="/api/v1/health" target="_blank" rel="noopener">Health</a></li>
+        <li><a id="integrityLink" href="/api/v1/integrity" target="_blank" rel="noopener">Integrity log</a></li>
+      </ul>
+    </aside>
+
+    <footer class="foot">
+      Market data by <a href="https://twelvedata.com" target="_blank" rel="noopener">Twelve Data</a> ·
+      Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a> ·
+      Keys: ←/→ pan · +/− zoom · L live · R reset
+    </footer>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
