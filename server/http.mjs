@@ -12,9 +12,10 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.mp4': 'video/mp4',
+  '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff': 'font/woff', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.webm': 'video/webm', '.map': 'application/json',
 };
 
-export function createHttp({ engine, td, config, staticDir, log = console }) {
+export function createHttp({ engine, td, config, staticDir, gameDir = null, log = console }) {
   const started = Date.now();
   const hits = new Map(); // ip -> { n, reset }
   const agentHits = new Map(); // ip -> [ms]
@@ -128,6 +129,9 @@ export function createHttp({ engine, td, config, staticDir, log = console }) {
       body.feed = engine.feed.status().symbols[symbol] || null;
       return send(res, 200, body);
     }
+    if (p === '/api/v1/prices') {
+      return send(res, 200, { timezone: 'UTC', as_of: new Date().toISOString(), prices: engine.prices() }, { 'cache-control': 'no-store' });
+    }
     if (p === '/api/v1/quote') {
       return send(res, 200, await engine.quote(q.symbol || config.defaultSymbol));
     }
@@ -183,19 +187,32 @@ export function createHttp({ engine, td, config, staticDir, log = console }) {
     req.on('close', () => { unsub(); clearInterval(statusT); clearInterval(ping); clearTimeout(flushT); });
   }
 
+  // Two web apps on one origin: the Clashy game (Expo web export, single-page) at /, the pro chart (Vite) at /chart/.
   async function serveStatic(req, res, url) {
-    if (!staticDir) return send(res, 404, { error: 'no web build' });
     let rel = decodeURIComponent(url.pathname);
+    let dir = gameDir;
+    if (rel === '/chart' ) { res.writeHead(301, { location: '/chart/' + url.search }); return res.end(); }
+    if (rel.startsWith('/chart/')) { dir = staticDir; rel = rel.slice('/chart'.length); }
+    if (!dir) dir = staticDir;
+    if (!dir) return send(res, 404, { error: 'no web build' });
     if (rel === '/' || !extname(rel)) rel = '/index.html';
-    const file = normalize(join(staticDir, rel));
-    if (!file.startsWith(staticDir)) return send(res, 403, { error: 'forbidden' });
+    let file = normalize(join(dir, rel));
+    if (!file.startsWith(dir)) return send(res, 403, { error: 'forbidden' });
     try {
-      const st = await stat(file);
-      if (!st.isFile()) throw new Error('not file');
+      let st = await stat(file).catch(() => null);
+      // the chart's own public files (logos, Bo sprites) when the game doesn't have them
+      if ((!st || !st.isFile()) && dir === gameDir && staticDir) {
+        const alt = normalize(join(staticDir, rel));
+        const ast = alt.startsWith(staticDir) ? await stat(alt).catch(() => null) : null;
+        if (ast?.isFile()) { file = alt; st = ast; }
+      }
+      // single-page game: unknown routes load the app shell
+      if ((!st || !st.isFile()) && dir === gameDir && !rel.startsWith('/_expo/') && !rel.startsWith('/assets/')) { file = join(dir, 'index.html'); st = await stat(file); }
+      if (!st || !st.isFile()) throw new Error('not file');
       const buf = await readFile(file);
       res.writeHead(200, {
         'content-type': MIME[extname(file)] || 'application/octet-stream',
-        'cache-control': rel.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+        'cache-control': /\/(assets|_expo)\//.test(rel) ? 'public, max-age=31536000, immutable' : 'no-cache',
       });
       res.end(buf);
     } catch {

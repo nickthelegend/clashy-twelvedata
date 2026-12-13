@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  base: '/chart/',
   root: new URL('.', import.meta.url).pathname,
   build: { outDir: 'dist', emptyOutDir: true, target: 'es2022' },
   server: {

@@ -35,6 +35,19 @@ const DEFAULT_INSTRUMENTS = [
   { symbol: 'NVDA', name: 'NVIDIA', type: 'stock', logo: '/logos/nvda.png' },
   { symbol: 'TSLA', name: 'Tesla', type: 'stock', logo: '/logos/tsla.png' },
   { symbol: 'SPY', name: 'SPDR S&P 500 ETF', type: 'etf', logo: '/logos/spy.png' },
+  { symbol: 'XAU/USD', name: 'Gold', type: 'commodity', logo: null },
+  { symbol: 'DOGE/USD', name: 'Dogecoin', type: 'crypto', logo: null },
+  { symbol: 'XRP/USD', name: 'XRP', type: 'crypto', logo: null },
+  { symbol: 'ADA/USD', name: 'Cardano', type: 'crypto', logo: null },
+  { symbol: 'AVAX/USD', name: 'Avalanche', type: 'crypto', logo: null },
+  { symbol: 'LTC/USD', name: 'Litecoin', type: 'crypto', logo: null },
+  { symbol: 'BNB/USD', name: 'BNB', type: 'crypto', logo: null },
+  { symbol: 'LINK/USD', name: 'Chainlink', type: 'crypto', logo: null },
+  { symbol: 'GBP/USD', name: 'British Pound / US Dollar', type: 'forex', logo: null },
+  { symbol: 'USD/JPY', name: 'US Dollar / Japanese Yen', type: 'forex', logo: null },
+  { symbol: 'MSFT', name: 'Microsoft', type: 'stock', logo: null },
+  { symbol: 'AMZN', name: 'Amazon', type: 'stock', logo: null },
+  { symbol: 'QQQ', name: 'Invesco QQQ', type: 'etf', logo: null },
 ];
 
 const wanted = (process.env.SYMBOLS || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -61,7 +74,9 @@ const engine = new Engine({
 engine.start();
 
 const staticDir = join(root, 'web', 'dist');
-const server = createHttp({ engine, td, config, staticDir: existsSync(staticDir) ? staticDir : null, log });
+// The Clashy game's web export (Twelve Data edition). GAME_DIR overrides; ./game is where the Docker image puts it.
+const gameDir = [process.env.GAME_DIR, join(root, 'game')].find((d) => d && existsSync(join(d, 'index.html'))) || null;
+const server = createHttp({ engine, td, config, staticDir: existsSync(staticDir) ? staticDir : null, gameDir, log });
 server.listen(config.port, () => log.info(`[http] Clashy Live on :${config.port} (${instruments.length} instruments)`));
 
 // Warm the default series so the first visitor sees a chart immediately.

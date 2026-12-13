@@ -712,6 +712,7 @@ $('boForm').addEventListener('submit', (e) => { e.preventDefault(); const q = $(
 $('boChips').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) askBo(b.textContent); });
 
 // ---------- boot ----------
+if (new URLSearchParams(location.search).get('agents') === '1') setTimeout(() => document.getElementById('apiBtn')?.click(), 1200);
 setInterval(renderFresh, 100); // the freshness clock ticks visibly between server updates
 
 async function boot() {

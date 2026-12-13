@@ -10,6 +10,15 @@ const RECONCILE_DELAY_MS = 2_500;   // provider needs a moment to close the bar
 const RECONCILE_RETRY_MS = 12_000;  // and once more, in case the first answer was still forming
 const MAX_OUTPUT = 5000;
 
+/** Regular trading hours by asset type (UTC), used until a /quote says otherwise. Holidays are not modelled. */
+export function scheduleOpen(type, now = new Date()) {
+  if (type === 'crypto') return true;
+  const d = now.getUTCDay(), m = now.getUTCHours() * 60 + now.getUTCMinutes();
+  if (type === 'forex' || type === 'commodity') return !(d === 6 || (d === 5 && m >= 22 * 60) || (d === 0 && m < 22 * 60));
+  if (type === 'stock' || type === 'etf') return d >= 1 && d <= 5 && m >= 14 * 60 + 30 && m < 21 * 60;
+  return null;
+}
+
 export class Engine {
   constructor({ td, feedFactory, instruments, log = console }) {
     this.td = td;
@@ -129,6 +138,23 @@ export class Engine {
       } : null,
       quote_fetched_at: this.quotes.get(symbol) ? new Date(this.quotes.get(symbol).at).toISOString() : null,
     };
+  }
+
+  /** Every instrument's live price in one read, for the game. Costs no credits: last tick + the cached day quote. */
+  prices() {
+    return this.instruments.map(({ symbol }) => {
+      const lt = this.feed.lastTick.get(symbol);
+      const q = this.quotes.get(symbol)?.body;
+      return {
+        symbol,
+        price: lt?.price ?? null,
+        at: lt ? lt.receivedMs : null,
+        provider_at: lt ? lt.tsSec * 1000 : null,
+        via: lt?.via ?? null,
+        change_pct: q ? Number(q.percent_change) : null,
+        market_open: q?.is_market_open ?? scheduleOpen(this.instrument(symbol)?.type),
+      };
+    });
   }
 
   subscribe(symbol, interval, fn) {

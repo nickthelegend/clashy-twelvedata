@@ -6,6 +6,9 @@ services:
     restart: unless-stopped
     env_file: .env
     mem_limit: 256m
+    # The Clashy game's web export (Twelve Data edition, built from nickthelegend/clashy branch twelvedata), served at /.
+    volumes:
+      - ../game:/app/game:ro
     networks: [coolify]
     labels:
       - traefik.enable=true
