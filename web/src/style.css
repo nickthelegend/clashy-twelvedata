@@ -205,6 +205,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 @media (max-width: 420px) {
+  /* the price takes the second row next to "For agents", so it is never clipped beside the freshness pill */
+  .price-head { flex: 1 1 150px; min-width: 0; }
   .chg { display: none; }
   .brand-name { display: none; }
 }
