@@ -6,3 +6,7 @@ web/dist/
 *.log
 .DS_Store
 /game/
+app/dist-*/
+app/.env.local
+app/.expo/
+app/expo-env.d.ts

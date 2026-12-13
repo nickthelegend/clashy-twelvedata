@@ -9,7 +9,7 @@ Built in one day for the Twelve Data Full-stack Hackathon (Dubai, Dec 13, 2026).
 
 | Path | What |
 |---|---|
-| `/` | The Clashy game (Expo web build of [KristenAB/clashy branch `twelvedata`](https://github.com/KristenAB/clashy/tree/twelvedata)): the practice clash vs Clashy Bot, the Games screen with a live Twelve Data tape, and every game whose markets Twelve Data prices. Ticks drive the rounds; the replay games use only Twelve Data's closed (`final`) candles. A closed market never counts as live. |
+| `/` | The Clashy game ([`app/`](app), an Expo app; web build served by this server): the practice clash vs Clashy Bot, the Games screen with a live Twelve Data tape, and every game whose markets Twelve Data prices. Ticks drive the rounds; the replay games use only Twelve Data's closed (`final`) candles. A closed market never counts as live. |
 | `/chart/` | The pro chart: smooth pan and zoom, freshness pill, gap backfill, candle-truth log, Ask Bo (Claude Haiku 5.5 with the same MCP tools) |
 | `/api/v1/*`, `/mcp` | Read-only API and MCP server over the one candle store the game and chart read |
 
@@ -18,6 +18,15 @@ Built in one day for the Twelve Data Full-stack Hackathon (Dubai, Dec 13, 2026).
 - The practice clash rolls only coins Twelve Data is pricing right now, and refuses to start on a stale price.
 - Replay games (the rewind games and Who's That Alt) read `GET /api/v1/candles` and keep only `final: true` bars.
 - Games that need data Twelve Data doesn't have (meme market caps, holder counts) are left out of this edition, never faked.
+
+### Build the game
+```bash
+cd app && npm install && bash scripts/export-td.sh   # writes app/dist-td
+GAME_DIR=app/dist-td node server/index.mjs           # game at /, chart at /chart/
+```
+On the VPS the build is copied to `./game` and mounted read-only (see `deploy/docker-compose.yml`). The Twelve Data
+pieces are `app/src/data/twelvedata.ts`, `app/src/games/feed.ts`, `app/src/games/kit/candles.ts`,
+`app/src/chain/paper-clash.ts` and `app/src/ui/td-tape.tsx`.
 
 ## The chart and agent API
 

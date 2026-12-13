@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "fun.clashy.app",
+      "sha256_cert_fingerprints": [
+        "DA:FF:0F:2C:A8:68:27:DA:6C:1C:21:77:F5:5D:42:E5:81:22:6F:8C:9B:4A:5B:C1:2D:33:BF:EF:9C:B6:02:26"
+      ]
+    }
+  }
+]
